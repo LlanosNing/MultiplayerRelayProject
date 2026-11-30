@@ -23,6 +23,9 @@ public class ColorManager : NetworkBehaviour
     //Así nos aseguramos de que salga la misma cantidad de tiles de cada color
     private Dictionary<TileColor, int> availableColors = new();
 
+    //El último color seguro que haya salido, para que nunca se repitan dos colores seguidos
+    private TileColor lastSafeColor;
+
     [Header("UI")]
     [SerializeField] private TMP_Text safeColorTxt;
     private void Start()
@@ -52,6 +55,11 @@ public class ColorManager : NetworkBehaviour
         if (Input.GetKeyDown(KeyCode.R))
         {
             RandomizeColors();
+        }
+
+        if (Input.GetKeyDown(KeyCode.F))
+        {
+            FallTilesRpc();
         }
     }
 
@@ -93,7 +101,16 @@ public class ColorManager : NetworkBehaviour
     //Devuelve un color aleatorio de todos los posibles
     public TileColor RandomColor()
     {
-        return (TileColor)Random.Range(0, 5);
+        //Guardar el color actual como último color elegido
+        lastSafeColor =  safeColor.Value;
+        //Elegir un color aleatorio
+        TileColor randomColor = (TileColor)Random.Range(0, 5);
+        //Mientras elija el último color guardado, vuelve a calcular un color aleatorio
+        while (randomColor == lastSafeColor)
+        {
+            randomColor = (TileColor)(Random.Range(0, 5));
+        }
+        return randomColor;
     }
 
     //Devuelve un color aleatorio para un ColorTile
@@ -114,5 +131,19 @@ public class ColorManager : NetworkBehaviour
         //Actualizar el nombre y el color del texto
         safeColorTxt.text = newColor.ToString();
         safeColorTxt.color = colorMaterials[(int)newColor].color;
+    }
+
+    [Rpc(SendTo.Everyone)]
+    void FallTilesRpc()
+    {
+        //Mirar todas las tiles y tirar la que sean de un color NO seguro
+        foreach (ColorTile tile in tiles)
+        {
+            //Cada tile que tenga un color no seguro se cae
+            if(tile.assignedColor != safeColor.Value)
+            {
+                tile.Fall();
+            }
+        }
     }
 }
