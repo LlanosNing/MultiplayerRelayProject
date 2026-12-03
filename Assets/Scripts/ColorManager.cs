@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using TMPro;
@@ -16,8 +17,12 @@ public class ColorManager : NetworkBehaviour
 
     //Todos los tiles del escenario (guardados en TileGrid)
     [SerializeField] private List<ColorTile> tiles;
+
     //Materiales para los colores de los tiles
     [SerializeField] private Material[] colorMaterials;
+
+    [SerializeField] private float roundDuration = 4;
+    [SerializeField] private float timeBetweenRounds = 3;
 
     //Diccionario para guardar cuántos colores de cada tile quedan disponibles
     //Así nos aseguramos de que salga la misma cantidad de tiles de cada color
@@ -26,8 +31,11 @@ public class ColorManager : NetworkBehaviour
     //El último color seguro que haya salido, para que nunca se repitan dos colores seguidos
     private TileColor lastSafeColor;
 
+    private float roundTimer;
+
     [Header("UI")]
     [SerializeField] private TMP_Text safeColorTxt;
+    [SerializeField] private TMP_Text roundTimeTxt;
     private void Start()
     {
         //Buscar el grid con todos los tiles y guardarlos
@@ -47,19 +55,11 @@ public class ColorManager : NetworkBehaviour
         //Esto solo funcina si el jugador es el Host/Server
         if (IsServer == false) return;
 
-        if (Input.GetKeyDown(KeyCode.C))
-        {
-            safeColor.Value = RandomColor();
-        }
-
-        if (Input.GetKeyDown(KeyCode.R))
-        {
-            RandomizeColors();
-        }
-
+        //Cuando se pulsa la F, comienza el juego 
         if (Input.GetKeyDown(KeyCode.F))
         {
-            FallTilesRpc();
+            RandomizeColors();
+            BeginRound();   
         }
     }
 
@@ -144,6 +144,42 @@ public class ColorManager : NetworkBehaviour
             {
                 tile.Fall();
             }
+        }
+    }
+
+    void BeginRound()
+    {
+        safeColor.Value = RandomColor();
+        BeginRoundRpc(roundDuration);
+    }
+
+    [Rpc(SendTo.Everyone)]
+    void BeginRoundRpc(float duration)
+    {
+        StartCoroutine(RoundTimerCrt(duration));
+    }
+
+    IEnumerator RoundTimerCrt(float duration)
+    {
+        //Cuenta atrás con el tiempo includido
+        while (duration > 0)
+        {
+            duration -= Time.deltaTime;
+            roundTimeTxt.text = duration.ToString("F2");
+            yield return null;
+        }
+
+        roundTimeTxt.text = "0";
+
+        //Cuando acaba el tiempo, si es el servidor, envía el mensaje de que caigan los tiles
+        if(IsServer == true)
+        {
+            FallTilesRpc();
+            //Reducir el tiempo para la ronda siguiente
+            roundDuration -= .2f;
+            roundDuration = Mathf.Clamp(roundDuration, .5f, 10);
+            //Espera el tiempo entre rondas y empieza la siguiente
+            yield return new WaitForSecondsRealtime(timeBetweenRounds);
         }
     }
 }
